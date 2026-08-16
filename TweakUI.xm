@@ -197,13 +197,7 @@ static bool appID(NSString *keyString) {
 // Tweak handle
 static void updatePrefs() {
     @autoreleasepool {
-        NSString *path = @"/User/Library/Preferences/com.hius.HalFiPadPrefs.plist";
-        NSString *pathDefault = @"/Library/PreferenceBundles/HalFiPadPrefs.bundle/defaults.plist";
-        NSFileManager *fileManager = [NSFileManager defaultManager];
-        if (![fileManager fileExistsAtPath:path]) {
-            [fileManager copyItemAtPath:pathDefault toPath:path error:nil];
-        }
-        NSDictionary const *prefs = [[NSDictionary alloc] initWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+        NSDictionary const *prefs = loadHalFiPadPreferences();
         if (prefs) {
             enabled = boolValueForKey(@"Enabled", prefs);
             statusBarMode = intValueForKey(@"statusBarMode", prefs);

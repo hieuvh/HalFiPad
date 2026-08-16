@@ -9,7 +9,9 @@ BUNDLE_NAME = HalFiPadPrefs
 
 HalFiPadPrefs_FILES = $(wildcard *.m)
 HalFiPadPrefs_INSTALL_PATH = /Library/PreferenceBundles
+HalFiPadPrefs_FRAMEWORKS = UIKit CoreGraphics
 HalFiPadPrefs_PRIVATE_FRAMEWORKS = Preferences SpringBoardServices OnBoardingKit
+HalFiPadPrefs_LDFLAGS = -F$(TARGET_SYSROOT)/System/Library/PrivateFrameworks -F$(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 

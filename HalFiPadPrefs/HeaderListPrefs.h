@@ -21,4 +21,4 @@ static inline NSString *rootPath(NSString *path) {
     }
     return path;
 }
-#define ROOT_PATH_NS(p) rootPath(p)
+#define ROOT_PATH_NS(...) rootPath(__VA_ARGS__)

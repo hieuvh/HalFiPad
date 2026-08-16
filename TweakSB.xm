@@ -664,8 +664,9 @@ int applicationDidFinishLaunching;
 // Fix icon rows
 %hook SBIconListView
 -(NSUInteger)iconRowsForCurrentOrientation {
-    if (%orig < 4) return %orig;
-    return %orig+1;
+    NSUInteger origVal = %orig;
+    if (origVal < 4) return origVal;
+    return origVal + 1;
 }
 %end
 %end
@@ -734,7 +735,8 @@ int applicationDidFinishLaunching;
 %group ReduceRows
 %hook SBIconListGridLayoutConfiguration
 - (NSUInteger)numberOfPortraitRows {
-    if (%orig < 4) return %orig;
+    NSUInteger origVal = %orig;
+    if (origVal < 4) return origVal;
     return 5;
 }
 %end

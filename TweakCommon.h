@@ -23,7 +23,7 @@ static inline NSString *rootPath(NSString *path) {
     }
     return path;
 }
-#define ROOT_PATH_NS(p) rootPath(p)
+#define ROOT_PATH_NS(...) rootPath(__VA_ARGS__)
 #define ROOT_PATH_C(p) [rootPath([NSString stringWithUTF8String:p]) UTF8String]
 
 NSInteger statusBarMode, screenMode;

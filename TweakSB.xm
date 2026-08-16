@@ -95,10 +95,21 @@ BOOL isMakeSBClean, isMoreIconDock, isReduceRows, isSwipeScreenshot;
 
 %hook CSQuickActionsView
 - (void)_layoutQuickActionButtons {
+    %orig;
     CGRect const screenBounds = [UIScreen mainScreen].bounds;
-    int const y = screenBounds.size.height - 70 - [self _buttonOutsets].top;
-    [self flashlightButton].frame = CGRectMake(46, y, 50, 50);
-    [self cameraButton].frame = CGRectMake(screenBounds.size.width - 96, y, 50, 50);
+    UIEdgeInsets outsets = UIEdgeInsetsZero;
+    if ([self respondsToSelector:@selector(_buttonOutsets)]) {
+        outsets = [self _buttonOutsets];
+    }
+    int const y = screenBounds.size.height - 70 - outsets.top;
+    UIControl *flashlight = [self respondsToSelector:@selector(flashlightButton)] ? [self flashlightButton] : nil;
+    UIControl *camera = [self respondsToSelector:@selector(cameraButton)] ? [self cameraButton] : nil;
+    if (flashlight) {
+        flashlight.frame = CGRectMake(46, y, 50, 50);
+    }
+    if (camera) {
+        camera.frame = CGRectMake(screenBounds.size.width - 96, y, 50, 50);
+    }
 }
 %end
 
@@ -203,8 +214,16 @@ void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id even
 %group iPhoneStatusBar
 %hook _UIStatusBarVisualProvider_iOS
 + (Class)class {
-    if (statusBarMode == 5) return NSClassFromString(@"_UIStatusBarVisualProvider_Split61");
-    return NSClassFromString(@"_UIStatusBarVisualProvider_Split58");
+    Class targetClass = nil;
+    if (statusBarMode == 5) {
+        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Split61");
+    } else {
+        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Split58");
+    }
+    if (!targetClass) {
+        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Split108");
+    }
+    return targetClass ?: %orig;
 }
 %end
 %end
@@ -212,9 +231,13 @@ void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id even
 %group iPadStatusBar
 %hook _UIStatusBarVisualProvider_iOS
 + (Class)class {
-    if (statusBarMode == 2 || (statusBarMode == 1 && screenRound > 15))
-        return NSClassFromString(@"_UIStatusBarVisualProvider_RoundedPad_ForcedCellular");
-    return NSClassFromString(@"_UIStatusBarVisualProvider_Pad_ForcedCellular");
+    Class targetClass = nil;
+    if (statusBarMode == 2 || (statusBarMode == 1 && screenRound > 15)) {
+        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_RoundedPad_ForcedCellular") ?: NSClassFromString(@"_UIStatusBarVisualProvider_RoundedPad");
+    } else {
+        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Pad_ForcedCellular") ?: NSClassFromString(@"_UIStatusBarVisualProvider_Pad");
+    }
+    return targetClass ?: %orig;
 }
 %end
 %end
@@ -1023,13 +1046,7 @@ static CGFloat offset = 0;
 
 static void updatePrefs() {
     @autoreleasepool {
-        NSString *path = @"/User/Library/Preferences/com.hius.HalFiPadPrefs.plist";
-        NSString *pathDefault = @"/Library/PreferenceBundles/HalFiPadPrefs.bundle/defaults.plist";
-        NSFileManager *fileManager = [NSFileManager defaultManager];
-        if (![fileManager fileExistsAtPath:path]) {
-            [fileManager copyItemAtPath:pathDefault toPath:path error:nil];
-        }
-        NSDictionary const *prefs = [[NSDictionary alloc] initWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+        NSDictionary const *prefs = loadHalFiPadPreferences();
         if (prefs) {
             enabled = boolValueForKey(@"Enabled", prefs);
             batteryColorMode = intValueForKey(@"batteryColorMode", prefs);

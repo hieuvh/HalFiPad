@@ -1,7 +1,6 @@
-FINALPACKAGE = 1
-
-export TARGET = iphone:13.3
-export ADDITIONAL_CFLAGS = -DTHEOS_LEAN_AND_MEAN -fobjc-arc
+THEOS_PACKAGE_SCHEME ?= rootless
+export TARGET = iphone:clang:latest:14.0
+export ADDITIONAL_CFLAGS = -DTHEOS_LEAN_AND_MEAN -fobjc-arc -Wno-deprecated-declarations
 
 include $(THEOS)/makefiles/common.mk
 

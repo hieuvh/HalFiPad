@@ -1,6 +1,8 @@
 #import "HalFiPadSpecifier.h"
+#import "HeaderListPrefs.h"
 #import <SpringBoardServices/SBSRestartRenderServerAction.h>
 #import <FrontBoardServices/FBSSystemService.h>
+#include <spawn.h>
 
 @implementation HalFiPadRootListController
 - (instancetype)init {
@@ -23,7 +25,7 @@
 
         self.iconView = [[UIImageView alloc] initWithFrame:CGRectMake(0,0,10,10)];
         self.iconView.contentMode = UIViewContentModeScaleAspectFit;
-        self.iconView.image = [UIImage imageWithContentsOfFile:@"/Library/PreferenceBundles/HalFiPadPrefs.bundle/icon@2x.png"];
+        self.iconView.image = [UIImage imageWithContentsOfFile:ROOT_PATH_NS(@"/Library/PreferenceBundles/HalFiPadPrefs.bundle/icon@2x.png")];
         self.iconView.translatesAutoresizingMaskIntoConstraints = NO;
         self.iconView.alpha = 0.0;
         [self.navigationItem.titleView addSubview:self.iconView];
@@ -44,7 +46,8 @@
 }
 
 - (void)toggleState {
-    NSDictionary *settings = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+    NSString *prefsPath = ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist");
+    NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfFile:prefsPath] ?: [NSMutableDictionary dictionary];
 
     if (![settings[@"Enabled"] boolValue]) {
         [settings setValue:[NSNumber numberWithBool:YES] forKey:@"Enabled"];
@@ -52,7 +55,8 @@
         [settings setValue:[NSNumber numberWithBool:NO] forKey:@"Enabled"];
     }
 
-    if ([settings writeToFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist" atomically:YES]) {
+    if ([settings writeToFile:prefsPath atomically:YES]) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.hius.HalFiPadPrefs.settingschanged"), NULL, NULL, YES);
         [self respring];
     }
 }
@@ -84,7 +88,7 @@
 }
 
 -(void)setupWelcomeController {
-    welcomeController = [[OBWelcomeController alloc] initWithTitle:@"Welcome to HalFiPad" detailText:@"Bring modern gestures and many unique features to your device." icon:[UIImage imageWithContentsOfFile:@"/Library/PreferenceBundles/HalFiPadPrefs.bundle/icon.png"]];
+    welcomeController = [[OBWelcomeController alloc] initWithTitle:@"Welcome to HalFiPad" detailText:@"Bring modern gestures and many unique features to your device." icon:[UIImage imageWithContentsOfFile:ROOT_PATH_NS(@"/Library/PreferenceBundles/HalFiPadPrefs.bundle/icon.png")]];
 
     [welcomeController addBulletedListItemWithTitle:@"Support" description:@"Applications and tweaks are fully supported." image:[UIImage systemImageNamed:@"rectangle.3.offgrid"]];
     [welcomeController addBulletedListItemWithTitle:@"Convenient" description:@"Built to fulfill its purpose easily." image:[UIImage systemImageNamed:@"tray.full.fill"]];
@@ -113,18 +117,38 @@
     [blurView setAlpha:0.0];
     [[self view] addSubview:blurView];
 
-    [UIView animateWithDuration:1.0 delay:0.0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+    [UIView animateWithDuration:0.5 delay:0.0 options:UIViewAnimationOptionCurveEaseOut animations:^{
         [blurView setAlpha:1.0];
     } completion:^(BOOL finished) {
         NSURL *returnURL = [NSURL URLWithString:@"prefs:root=HalFiPad"];
-        SBSRelaunchAction *restartAction;
-        restartAction = [NSClassFromString(@"SBSRelaunchAction") actionWithReason:@"RestartRenderServer" options:SBSRelaunchActionOptionsFadeToBlackTransition targetURL:returnURL];
-        [[NSClassFromString(@"FBSSystemService") sharedService] sendActions:[NSSet setWithObject:restartAction] withResult:nil];
+        Class relaunchClass = NSClassFromString(@"SBSRelaunchAction");
+        if (relaunchClass) {
+            SBSRelaunchAction *restartAction = [relaunchClass actionWithReason:@"RestartRenderServer" options:SBSRelaunchActionOptionsFadeToBlackTransition targetURL:returnURL];
+            [[NSClassFromString(@"FBSSystemService") sharedService] sendActions:[NSSet setWithObject:restartAction] withResult:nil];
+        }
+        pid_t pid;
+        const char *args[] = {"sbreload", NULL};
+        const char *sbreloadPaths[] = {
+            [ROOT_PATH_NS(@"/usr/bin/sbreload") UTF8String],
+            "/var/jb/usr/bin/sbreload",
+            "/usr/bin/sbreload",
+            NULL
+        };
+        for (int i = 0; sbreloadPaths[i] != NULL; i++) {
+            if ([[NSFileManager defaultManager] fileExistsAtPath:[NSString stringWithUTF8String:sbreloadPaths[i]]]) {
+                posix_spawn(&pid, sbreloadPaths[i], NULL, NULL, (char *const *)args, NULL);
+                return;
+            }
+        }
+        const char *killArgs[] = {"killall", "-9", "SpringBoard", NULL};
+        posix_spawn(&pid, "/usr/bin/killall", NULL, NULL, (char *const *)killArgs, NULL);
     }];
 }
 
 -(void)resetSetting {
-    if([[NSFileManager defaultManager] removeItemAtPath:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist" error: nil]) {
+    NSString *prefsPath = ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist");
+    if([[NSFileManager defaultManager] removeItemAtPath:prefsPath error: nil]) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.hius.HalFiPadPrefs.settingschanged"), NULL, NULL, YES);
         [self respring];
     }
 }
@@ -167,14 +191,15 @@
 -(void)viewDidLoad {
 	[super viewDidLoad];
 
+    NSString *prefsPath = ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist");
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
-	[settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"]];
+	[settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:prefsPath]];
 	NSNumber *didShowOBWelcomeController = [settings valueForKey:@"didShowOBWelcomeController"] ?: @0;
 	if([didShowOBWelcomeController isEqual:@0]){
 		[self setupWelcomeController];
 	}
 
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:prefsPath];
     if ([prefs[@"Enabled"] boolValue])
         [[self enableSwitch] setOn:YES animated:YES];
     else
@@ -182,22 +207,23 @@
 }
 
 -(void)dismissWelcomeController {
+    NSString *prefsPath = ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist");
 	NSMutableDictionary *settings = [NSMutableDictionary dictionary];
-	[settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"]];
+	[settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:prefsPath]];
 	[settings setObject:@1 forKey:@"didShowOBWelcomeController"];
-	[settings writeToFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist" atomically:YES];
+	[settings writeToFile:prefsPath atomically:YES];
 	[welcomeController dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (id)readPreferenceValue:(PSSpecifier*)specifier {
-    NSString *path = [NSString stringWithFormat:@"/User/Library/Preferences/%@.plist", specifier.properties[@"defaults"]];
+    NSString *path = ROOT_PATH_NS([NSString stringWithFormat:@"/var/mobile/Library/Preferences/%@.plist", specifier.properties[@"defaults"]]);
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:path]];
     return (settings[specifier.properties[@"key"]]) ?: specifier.properties[@"default"];
 }
 
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier*)specifier {
-    NSString *path = [NSString stringWithFormat:@"/User/Library/Preferences/%@.plist", specifier.properties[@"defaults"]];
+    NSString *path = ROOT_PATH_NS([NSString stringWithFormat:@"/var/mobile/Library/Preferences/%@.plist", specifier.properties[@"defaults"]]);
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:path]];
     [settings setObject:value forKey:specifier.properties[@"key"]];

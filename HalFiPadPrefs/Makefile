@@ -1,6 +1,9 @@
+THEOS_PACKAGE_SCHEME ?= rootless
+
 include $(THEOS)/makefiles/common.mk
 
 ARCHS = arm64 arm64e
+ADDITIONAL_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
 
 BUNDLE_NAME = HalFiPadPrefs
 

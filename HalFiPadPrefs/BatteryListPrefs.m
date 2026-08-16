@@ -26,7 +26,8 @@
 }
 
 - (void)toggleState {
-    NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+    NSString *prefsPath = ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist");
+    NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfFile:prefsPath] ?: [NSMutableDictionary dictionary];
 
     if (![settings[@"batteryPercent"] boolValue]) {
         [self toggleCellState:YES];
@@ -35,7 +36,8 @@
         [self toggleCellState:NO];
         [settings setValue:[NSNumber numberWithBool:NO] forKey:@"batteryPercent"];
     }
-    [settings writeToFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist" atomically:YES];
+    [settings writeToFile:prefsPath atomically:YES];
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.hius.HalFiPadPrefs.settingschanged"), NULL, NULL, YES);
 }
 
 - (void)toggleCellState:(BOOL)enable {
@@ -78,7 +80,8 @@
 -(void)viewDidLoad {
 	[super viewDidLoad];
 
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+    NSString *prefsPath = ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist");
+    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:prefsPath];
 
     if ([prefs[@"batteryPercent"] boolValue]) {
         [self toggleCellState:YES];
@@ -88,11 +91,11 @@
         [[self enableSwitch] setOn:NO animated:YES];
     }
 
-    NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist"];
+    NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfFile:prefsPath];
 
     if ([settings[@"percentChargingCC"] boolValue]) {
         [settings setValue:[NSNumber numberWithBool:NO] forKey:@"hideStockPercent"];
-        [settings writeToFile:@"/var/mobile/Library/Preferences/com.hius.HalFiPadPrefs.plist" atomically:YES];
+        [settings writeToFile:prefsPath atomically:YES];
     }
 }
 
@@ -105,14 +108,14 @@
 }
 
 - (id)readPreferenceValue:(PSSpecifier*)specifier {
-    NSString *path = [NSString stringWithFormat:@"/User/Library/Preferences/%@.plist", specifier.properties[@"defaults"]];
+    NSString *path = ROOT_PATH_NS([NSString stringWithFormat:@"/var/mobile/Library/Preferences/%@.plist", specifier.properties[@"defaults"]]);
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:path]];
     return (settings[specifier.properties[@"key"]]) ?: specifier.properties[@"default"];
 }
 
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier*)specifier {
-    NSString *path = [NSString stringWithFormat:@"/User/Library/Preferences/%@.plist", specifier.properties[@"defaults"]];
+    NSString *path = ROOT_PATH_NS([NSString stringWithFormat:@"/var/mobile/Library/Preferences/%@.plist", specifier.properties[@"defaults"]]);
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [settings addEntriesFromDictionary:[NSDictionary dictionaryWithContentsOfFile:path]];
     [settings setObject:value forKey:specifier.properties[@"key"]];

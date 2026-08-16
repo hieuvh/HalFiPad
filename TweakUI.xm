@@ -24,7 +24,9 @@ BOOL isPIP;
                 orig.top = 20;
             }
         }
-        orig.bottom = bottomInset;
+        if (bottomInset > 0) {
+            orig.bottom = bottomInset;
+        }
     }
     return orig;
 }
@@ -32,7 +34,7 @@ BOOL isPIP;
 
 %group FixInstagram
 %hookf(int, sysctlbyname, const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen) {
-	if (strcmp(name, "hw.machine") == 0) {
+	if (name && strcmp(name, "hw.machine") == 0) {
         int ret = %orig;
         if (oldp) {
             const char *mechine1 = "iPhone12,1";
@@ -147,7 +149,7 @@ BOOL isPIP;
 %group PictureInPicture
 extern "C" Boolean MGGetBoolAnswer(CFStringRef);
 %hookf(Boolean, MGGetBoolAnswer, CFStringRef string) {
-	if (keyy("nVh/gwNpy7Jv1NOk00CMrw"))
+	if (string && keyy("nVh/gwNpy7Jv1NOk00CMrw"))
 		return YES;
 	return %orig;
 }
@@ -230,7 +232,6 @@ static void updatePrefs() {
 
 %ctor {
     @autoreleasepool {
-        %init;
         updatePrefs();
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(), NULL, (CFNotificationCallback)updatePrefs,
@@ -238,32 +239,36 @@ static void updatePrefs() {
         );
 
         if (enabled) {
-            bool const isApp = [[[[NSProcessInfo processInfo] arguments] objectAtIndex:0] containsString:@"/Application"];
+            %init;
+
+            NSArray *args = [[NSProcessInfo processInfo] arguments];
+            bool const isApp = (args && [args count] > 0 && [[args objectAtIndex:0] containsString:@"/Application"]);
 
             if (isApp) {
                 if (statusBarMode == 3 || statusBarMode == 2) {
-                    if (appID(@"com.ss.iphone.ugc.Ame") || appID(@"com.viettel.viettelpay") || appID(@"com.atebits.Tweetie2") || (statusBarMode == 2 && appID(@"com.burbn.instagram")))
-                        %init(FixStatusBarInApp);
-                    else if (appID(@"com.google.ios.youtube"))
-                        %init(FixYouTube);
-                    else if (appID(@"com.facebook.Facebook"))
+                    if (appID(@"com.ss.iphone.ugc.Ame") || appID(@"com.viettel.viettelpay") || appID(@"com.atebits.Tweetie2") || (statusBarMode == 2 && appID(@"com.burbn.instagram"))) {
+                        if (objc_getClass("UIStatusBarManager")) %init(FixStatusBarInApp);
+                    } else if (appID(@"com.google.ios.youtube")) {
+                        if (objc_getClass("UIStatusBarManager")) %init(FixYouTube);
+                    } else if (appID(@"com.facebook.Facebook")) {
                         bottomInset += 5;
-                    else if (statusBarMode == 3 && appID(@"com.burbn.instagram"))
+                    } else if (statusBarMode == 3 && appID(@"com.burbn.instagram")) {
                         %init(FixInstagram);
+                    }
                 }
 
                 if (appID(@"com.atebits.Tweetie2")) {
                     bottomInset += 2;
-                    %init(FixTwitter);
+                    if (objc_getClass("TFNNavigationBarOverlayView")) %init(FixTwitter);
                 } else if (appID(@"com.apple.camera")) {
-                    %init(CameraUISet);
-                    if (isCameraBottomSet)
+                    if (objc_getClass("CAMCaptureCapabilities")) %init(CameraUISet);
+                    if (isCameraBottomSet && objc_getClass("CAMZoomControl"))
                         %init(CameraBottomSet);
                 }
 
                 if (screenMode == 0) {
                     if (appID(@"com.apple.weather")) return;
-                    %init(iPadAppStyle);
+                    if (objc_getClass("UITraitCollection")) %init(iPadAppStyle);
                 }
             }
 
@@ -274,13 +279,15 @@ static void updatePrefs() {
             }
 
             // Keyboard Options
-            if (isDarkKeyboard)
+            if (isDarkKeyboard && objc_getClass("UIKBRenderConfig"))
                 %init(DarkKeyBoard);
 
-            if (isHigherKeyboard)
-                %init(HigherKeyboard);
-            else
-                %init(DefaultKeyboard);
+            if (objc_getClass("UIKeyboardImpl")) {
+                if (isHigherKeyboard)
+                    %init(HigherKeyboard);
+                else
+                    %init(DefaultKeyboard);
+            }
         }
     }
 }

@@ -1,12 +1,21 @@
 #import "TweakCommon.h"
 
+@interface SBIconListGridLayoutConfiguration : NSObject
+- (NSUInteger)numberOfPortraitRows;
+- (NSUInteger)numberOfPortraitColumns;
+@end
+
+@interface _UIStatusBar : UIView
+@property (nonatomic, retain) UIPanGestureRecognizer *ssGestureRecognizer;
+@end
+
 typedef struct SBIconCoordinate {
     NSInteger row;
     NSInteger col;
 } SBIconCoordinate;
 
 //Gestures
-@interface SBHomeGesturePanGestureRecognizer
+@interface SBHomeGesturePanGestureRecognizer : UIGestureRecognizer
 -(void)reset;
 -(void)touchesEnded:(id)arg1 withEvent:(id)arg2;
 @end
@@ -60,12 +69,12 @@ BOOL isMakeSBClean, isMoreIconDock, isReduceRows, isSwipeScreenshot;
 %end
 
 // Fix Alarm screen for Modern gesture on iOS 14
+%group FixiOS14Notification
 %hook CSFullscreenNotificationView
 - (void)setFrame:(CGRect)frame {
-    if(@available(iOS 14.0, *)) {
-        %orig(CGRectSetY(frame, -44));
-    }
+    %orig(CGRectSetY(frame, -44));
 }
+%end
 %end
 
 %group initEnable
@@ -119,10 +128,7 @@ BOOL isMakeSBClean, isMoreIconDock, isReduceRows, isSwipeScreenshot;
     if (!isCCStatusbar || statusBarMode == 0) return;
     %orig;
 }
-%end
 
-// CC StatusBar
-%hook CCUIModularControlCenterOverlayViewController
 - (void)dismissAnimated:(bool)arg1 withCompletionHandler:(id)arg2 {
     if ((isCCStatusbar && (gesturesMode == 4 || statusBarMode == 0)) || !isCCAnimation) {
         arg1 = 0;
@@ -147,8 +153,12 @@ BOOL isMakeSBClean, isMoreIconDock, isReduceRows, isSwipeScreenshot;
 // No Gestures Keyboard
 %hook SBHomeGesturePanGestureRecognizer
 void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id event) {
-    [self touchesEnded: touches withEvent: event];
-    [self reset];
+    if ([self respondsToSelector:@selector(touchesEnded:withEvent:)]) {
+        [self touchesEnded: touches withEvent: event];
+    }
+    if ([self respondsToSelector:@selector(reset)]) {
+        [self reset];
+    }
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(id)event {
@@ -206,7 +216,8 @@ void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id even
 %group LegacyStatusBar
 %hook _UIStatusBarVisualProvider_iOS
 +(Class)class {
-    return NSClassFromString(@"_UIStatusBarVisualProvider_LegacyPhone");
+    Class targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_LegacyPhone");
+    return targetClass ?: %orig;
 }
 %end
 %end
@@ -221,7 +232,7 @@ void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id even
         targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Split58");
     }
     if (!targetClass) {
-        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Split108");
+        targetClass = NSClassFromString(@"_UIStatusBarVisualProvider_Split108") ?: NSClassFromString(@"_UIStatusBarVisualProvider_Split61") ?: NSClassFromString(@"_UIStatusBarVisualProvider_Split58");
     }
     return targetClass ?: %orig;
 }
@@ -247,8 +258,13 @@ void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id even
 %hook SBIconListGridLayoutConfiguration
 - (UIEdgeInsets)portraitLayoutInsets {
     UIEdgeInsets const x = %orig;
-    NSUInteger const rows = MSHookIvar<NSUInteger>(self, "_numberOfPortraitRows");
-    if (rows <= 3) return %orig;
+    NSUInteger rows = 0;
+    if ([self respondsToSelector:@selector(numberOfPortraitRows)]) {
+        rows = [self numberOfPortraitRows];
+    } else {
+        rows = SAFE_GET_IVAR_INT(self, "_numberOfPortraitRows");
+    }
+    if (rows <= 3 && rows > 0) return %orig;
     return UIEdgeInsetsMake(x.top + 12, x.left, x.bottom, x.right);
 }
 %end
@@ -315,13 +331,19 @@ void resetTouch(SBHomeGesturePanGestureRecognizer *self, NSSet *touches, id even
 - (void)_layoutControlCenterGrabberAndGlyph {
     %orig;
     if (statusBarMode == 3) {
-        self.controlCenterGrabberEffectContainerView.frame = CGRectMake(self.frame.size.width - 73,36,46,2.5);
-        self.controlCenterGrabberView.frame = CGRectMake(0,0,46,2.5);
-        self.controlCenterGlyphView.frame = CGRectMake(315,45,16.6,19.3);
+        if ([self respondsToSelector:@selector(controlCenterGrabberEffectContainerView)])
+            self.controlCenterGrabberEffectContainerView.frame = CGRectMake(self.frame.size.width - 73,36,46,2.5);
+        if ([self respondsToSelector:@selector(controlCenterGrabberView)])
+            self.controlCenterGrabberView.frame = CGRectMake(0,0,46,2.5);
+        if ([self respondsToSelector:@selector(controlCenterGlyphView)])
+            self.controlCenterGlyphView.frame = CGRectMake(315,45,16.6,19.3);
     } else {
-        self.controlCenterGrabberEffectContainerView.frame = CGRectMake(self.frame.size.width - 75.5,24,60.5,2.5);
-        self.controlCenterGrabberView.frame = CGRectMake(0,0,60.5,2.5);
-        self.controlCenterGlyphView.frame = CGRectMake(320,35,16.6,19.3);
+        if ([self respondsToSelector:@selector(controlCenterGrabberEffectContainerView)])
+            self.controlCenterGrabberEffectContainerView.frame = CGRectMake(self.frame.size.width - 75.5,24,60.5,2.5);
+        if ([self respondsToSelector:@selector(controlCenterGrabberView)])
+            self.controlCenterGrabberView.frame = CGRectMake(0,0,60.5,2.5);
+        if ([self respondsToSelector:@selector(controlCenterGlyphView)])
+            self.controlCenterGlyphView.frame = CGRectMake(320,35,16.6,19.3);
     }
 }
 %end
@@ -608,14 +630,6 @@ int applicationDidFinishLaunching;
 %end
 %end
 
-// Round Dock/AppSwitcher
-%hook UITraitCollection
--(CGFloat)displayCornerRadius {
-    if (enabled) return appDockRound;
-    return %orig;
-}
-%end
-
 // Rounded Screen Corner
 %group RoundCorner
 @interface _UIRootWindow : UIView
@@ -624,10 +638,14 @@ int applicationDidFinishLaunching;
 
 %hook _UIRootWindow
 -(id)initWithDisplay:(id)arg1 {
-    %orig;
-    self.clipsToBounds = YES;
-    self._continuousCornerRadius = screenRound;
-    return self;
+    id r = %orig;
+    if ([r respondsToSelector:@selector(setClipsToBounds:)]) {
+        [r setClipsToBounds:YES];
+    }
+    if ([r respondsToSelector:@selector(_setContinuousCornerRadius:)]) {
+        [r _setContinuousCornerRadius:screenRound];
+    }
+    return r;
 }
 %end
 
@@ -698,11 +716,11 @@ int applicationDidFinishLaunching;
 
 %hook SBApplication
 -(BOOL)isMedusaCapable {
-    // Fix app only landscape
+    if (!self.info || !self.info.executableURL) return YES;
     NSString *pathURL = [self.info.executableURL.path stringByDeletingLastPathComponent];
     NSMutableDictionary *infoDict = [NSMutableDictionary dictionaryWithContentsOfFile:[pathURL stringByAppendingString:@"/Info.plist"]];
     NSArray *orientations = [infoDict objectForKey:@"UISupportedInterfaceOrientations"];
-    if ([orientations indexOfObject:@"UIInterfaceOrientationPortrait"] == NSNotFound) {
+    if (orientations && [orientations indexOfObject:@"UIInterfaceOrientationPortrait"] == NSNotFound) {
         return NO;
     }
     return YES;
@@ -726,7 +744,7 @@ int applicationDidFinishLaunching;
 %group FastOpenApp
 %hook SBFFluidBehaviorSettings
 -(void)setResponse:(double)arg1 {
-        %orig(0.1);
+    %orig(0.1);
 }
 %end
 %end
@@ -744,24 +762,19 @@ int applicationDidFinishLaunching;
 
 //Swipe To Screenshot
 %group SwipeToScreenshot
-@interface UIWindow(SS)
-@property (nonatomic, retain) UIPanGestureRecognizer *ssGestureRecognizer;
-- (void)ssScreenshot;
-@end
-
-@interface UIStatusBar_Modern : UIWindow
-@end
-
 @interface SpringBoard
 -(void)takeScreenshot;
 @end
 
-%hook UIStatusBar_Modern
+%hook _UIStatusBar
 %property (nonatomic, retain) UIPanGestureRecognizer *ssGestureRecognizer;
 %new
 -(void)ssScreenshot {
     if (self.ssGestureRecognizer.state != UIGestureRecognizerStateBegan) return;
-    [(SpringBoard *)[UIApplication sharedApplication] takeScreenshot];
+    id sb = [UIApplication sharedApplication];
+    if ([sb respondsToSelector:@selector(takeScreenshot)]) {
+        [(SpringBoard *)sb takeScreenshot];
+    }
 }
 
 -(void)layoutSubviews {
@@ -800,7 +813,7 @@ int applicationDidFinishLaunching;
 }
 -(void)setBackgroundView:(UIView *)view {
     %orig;
-    view.hidden = YES;
+    if (view) view.hidden = YES;
 }
 %end
 %end
@@ -810,7 +823,7 @@ int applicationDidFinishLaunching;
 %hook SBFloatingDockPlatterView
 -(void)setBackgroundView:(UIView *)view {
     %orig;
-    view.hidden = YES;
+    if (view) view.hidden = YES;
 }
 %end
 %end
@@ -819,8 +832,13 @@ int applicationDidFinishLaunching;
 %group MoreIconDock
 %hook SBIconListGridLayoutConfiguration
 - (NSUInteger)numberOfPortraitColumns {
-    NSUInteger rows = MSHookIvar<NSUInteger>(self, "_numberOfPortraitRows");
-    if (rows==1) {
+    NSUInteger rows = 0;
+    if ([self respondsToSelector:@selector(numberOfPortraitRows)]) {
+        rows = [self numberOfPortraitRows];
+    } else {
+        rows = SAFE_GET_IVAR_INT(self, "_numberOfPortraitRows");
+    }
+    if (rows == 1) {
         if (!isiPadDock) return 5;
         return 6;
     }
@@ -894,12 +912,12 @@ static CGFloat offset = 0;
 
 -(void)layoutSubviews {
 	%orig;
-	UIView* timeView = MSHookIvar<UIView*>(self, "_timeLabel");
-	UIView* dateSubtitleView = MSHookIvar<UIView*>(self, "_dateSubtitleView");
-	UIView* customSubtitleView = MSHookIvar<UIView*>(self, "_customSubtitleView");
-	[timeView setFrame:CGRectSetY(timeView.frame, timeView.frame.origin.y + offset)];
-	[dateSubtitleView setFrame:CGRectSetY(dateSubtitleView.frame, dateSubtitleView.frame.origin.y + offset)];
-	[customSubtitleView setFrame:CGRectSetY(customSubtitleView.frame, customSubtitleView.frame.origin.y + offset)];
+	UIView* timeView = (UIView *)SAFE_GET_IVAR_OBJ(self, "_timeLabel");
+	UIView* dateSubtitleView = (UIView *)SAFE_GET_IVAR_OBJ(self, "_dateSubtitleView");
+	UIView* customSubtitleView = (UIView *)SAFE_GET_IVAR_OBJ(self, "_customSubtitleView");
+	if (timeView) [timeView setFrame:CGRectSetY(timeView.frame, timeView.frame.origin.y + offset)];
+	if (dateSubtitleView) [dateSubtitleView setFrame:CGRectSetY(dateSubtitleView.frame, dateSubtitleView.frame.origin.y + offset)];
+	if (customSubtitleView) [customSubtitleView setFrame:CGRectSetY(customSubtitleView.frame, customSubtitleView.frame.origin.y + offset)];
 }
 %end
 
@@ -907,11 +925,17 @@ static CGFloat offset = 0;
 -(void)handleBiometricEvent:(NSInteger)arg1 {
 	%orig;
 	if (arg1 == 4) {
-		SBDashBoardBiometricUnlockController* biometricUnlockController = MSHookIvar<SBDashBoardBiometricUnlockController*>(self, "_biometricUnlockController");
-		SBDashBoardMesaUnlockBehaviorConfiguration* unlockBehavior = MSHookIvar<SBDashBoardMesaUnlockBehaviorConfiguration*>(biometricUnlockController, "_biometricUnlockBehaviorConfiguration");
-		if ([unlockBehavior _isAccessibilityRestingUnlockPreferenceEnabled]) {
+		SBDashBoardBiometricUnlockController* biometricUnlockController = (SBDashBoardBiometricUnlockController *)SAFE_GET_IVAR_OBJ(self, "_biometricUnlockController");
+		SBDashBoardMesaUnlockBehaviorConfiguration* unlockBehavior = (SBDashBoardMesaUnlockBehaviorConfiguration *)SAFE_GET_IVAR_OBJ(biometricUnlockController, "_biometricUnlockBehaviorConfiguration");
+		if (unlockBehavior && [unlockBehavior respondsToSelector:@selector(_isAccessibilityRestingUnlockPreferenceEnabled)] && [unlockBehavior _isAccessibilityRestingUnlockPreferenceEnabled]) {
 			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-				[[%c(SBLockScreenManager) sharedInstance] _finishUIUnlockFromSource:12 withOptions:nil];
+				Class lsmClass = NSClassFromString(@"SBLockScreenManager");
+                if (lsmClass && [lsmClass respondsToSelector:@selector(sharedInstance)]) {
+                    id lsm = [lsmClass sharedInstance];
+                    if ([lsm respondsToSelector:@selector(_finishUIUnlockFromSource:withOptions:)]) {
+                        [lsm _finishUIUnlockFromSource:12 withOptions:nil];
+                    }
+                }
 			});
 		}
 	}
@@ -937,44 +961,44 @@ static CGFloat offset = 0;
 %hook WGWidgetGroupViewController
 -(void)updateViewConstraints {
     %orig;
-	[self.view setFrame:CGRectSetY(self.view.frame, self.view.frame.origin.y + (offset/2))];
+	if (self.view) [self.view setFrame:CGRectSetY(self.view.frame, self.view.frame.origin.y + (offset/2))];
 }
 %end
 
 %hook SBUIBiometricResource
--(id)init {
-	id r = %orig;
-	MSHookIvar<BOOL>(r, "_hasMesaHardware") = NO;
-	MSHookIvar<BOOL>(r, "_hasPearlHardware") = YES;
-	return r;
+-(BOOL)hasMesaHardware {
+	return NO;
+}
+-(BOOL)hasPearlHardware {
+	return YES;
 }
 %end
 %end
 
-//PadLock for iOS 14
+//PadLock for iOS 14+
 %group PadLockiOS14
 %hook UIMorphingLabel
 -(void)layoutSubviews {
     %orig;
-    UIView* colorView = MSHookIvar<UIView*>(self, "_colorView");
-    [colorView setFrame:CGRectSetY(colorView.frame, colorView.frame.origin.y + 25)];
+    UIView* colorView = (UIView *)SAFE_GET_IVAR_OBJ(self, "_colorView");
+    if (colorView) [colorView setFrame:CGRectSetY(colorView.frame, colorView.frame.origin.y + 25)];
 }
 %end
 
 %hook SBUIProudLockIconView
 -(void)layoutSubviews {
     %orig;
-    UIView* lockView = MSHookIvar<UIView*>(self, "_lockView");
-    [lockView setFrame:CGRectSetY(lockView.frame, lockView.frame.origin.y + 45)];
+    UIView* lockView = (UIView *)SAFE_GET_IVAR_OBJ(self, "_lockView");
+    if (lockView) [lockView setFrame:CGRectSetY(lockView.frame, lockView.frame.origin.y + 45)];
 }
 %end
 
 %hook SBUIBiometricResource
--(id)init {
-	id r = %orig;
-	MSHookIvar<BOOL>(r, "_hasMesaHardware") = NO;
-	MSHookIvar<BOOL>(r, "_hasPearlHardware") = YES;
-	return r;
+-(BOOL)hasMesaHardware {
+	return NO;
+}
+-(BOOL)hasPearlHardware {
+	return YES;
 }
 %end
 %end
@@ -999,14 +1023,14 @@ static CGFloat offset = 0;
 @end
 %hook CSTeachableMomentsContainerView
 - (void)didMoveToWindow{
-    if(@available(iOS 14.0, *)) {
+    if([self respondsToSelector:@selector(controlCenterGrabberEffectContainerView)]) {
 	    self.controlCenterGrabberEffectContainerView.hidden = YES;
     }
 	%orig;
 }
 - (void)_layoutCallToActionLabel{
-    SBUILegibilityLabel* label = MSHookIvar<SBUILegibilityLabel *>(self, "_callToActionLabel");
-    label.hidden = YES;
+    SBUILegibilityLabel* label = (SBUILegibilityLabel *)SAFE_GET_IVAR_OBJ(self, "_callToActionLabel");
+    if (label) label.hidden = YES;
 	%orig;
 }
 %end
@@ -1104,7 +1128,6 @@ static void updatePrefs() {
 // Tweak handle
 %ctor {
     @autoreleasepool {
-        %init;
         updatePrefs();
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(), NULL, (CFNotificationCallback)updatePrefs,
@@ -1112,7 +1135,12 @@ static void updatePrefs() {
         );
 
         if (enabled) {
-            %init(initEnable);
+            if (objc_getClass("BSPlatform")) {
+                %init(initEnable);
+            }
+            if (objc_getClass("CSFullscreenNotificationView")) {
+                %init(FixiOS14Notification);
+            }
             
             // StatusBar Style
             if (statusBarMode != 0) {
@@ -1121,83 +1149,143 @@ static void updatePrefs() {
                 } else {
                     %init(iPhoneStatusBar);
                     if (statusBarMode == 5) {
-                        if(@available(iOS 14.0, *))
+                        if (@available(iOS 14.0, *)) {
                             statusBarMode = 4;
-                        else
+                        } else if (objc_getClass("_UIStatusBarVisualProvider_Split61")) {
                             %init(StatusBarCalibrate61);
+                        }
                     }
-                    if (statusBarMode == 4)
-                        %init(StatusBarCalibrate58);
-                    else
-                        %init(StatusBarXFix);
+                    if (statusBarMode == 4) {
+                        if (objc_getClass("_UIStatusBarVisualProvider_Split58")) {
+                            %init(StatusBarCalibrate58);
+                        }
+                    } else {
+                        if (objc_getClass("SBIconListGridLayoutConfiguration")) {
+                            %init(StatusBarXFix);
+                        }
+                    }
                 }
             } else {
-                %init(LegacyStatusBar);
-            }// end
+                if (objc_getClass("_UIStatusBarVisualProvider_LegacyPhone")) {
+                    %init(LegacyStatusBar);
+                }
+            }
 
             // Gestures Style
             if (gesturesMode != 0) {
-                %init(CCStatusBar);
+                if (objc_getClass("CCUIHeaderPocketView")) {
+                    %init(CCStatusBar);
+                }
                 if (gesturesMode == 4) {
-                    %init(MiniatureGesture);
+                    if (objc_getClass("SBControlCenterController")) {
+                        %init(MiniatureGesture);
+                    }
                 } else {
-                    if(@available(iOS 14.0, *)) {
-                        %init(FixiOS14);
+                    if (@available(iOS 14.0, *)) {
+                        if (objc_getClass("SBHDefaultIconListLayoutProvider")) {
+                            %init(FixiOS14);
+                        }
                     }
                 }
             } else {
-                %init(FixCC134);
+                if (objc_getClass("CCUIStatusBar")) {
+                    %init(FixCC134);
+                }
                 isiPadMultitask = NO;
-            }//
-
-            // iPad features
-            if(isiPadDock) {
-                %init(FloatingDock);
-                if (isiPadMultitask) %init(iPadMultitask);
             }
 
-            if (isNewGridSwitcher) %init(NewGridSwitcher);
+            // iPad features
+            if (isiPadDock) {
+                if (objc_getClass("SBFloatingDockController")) {
+                    %init(FloatingDock);
+                }
+                if (isiPadMultitask && objc_getClass("SBPlatformController")) {
+                    %init(iPadMultitask);
+                }
+            }
+
+            if (isNewGridSwitcher && objc_getClass("SBAppSwitcherSettings")) {
+                %init(NewGridSwitcher);
+            }
 
             // Global options
-            if (isBatteryPercent) %init(BatteryPercentage);
-            if (isCCGrabber) %init(ccGrabber);
-            if (!isCCStatusbar) %init(NoCCStatusBar);
-            if (isNoBreadcrumb) %init(NoBreadcrumb);
-            if (!isiPXCombination) %init(OriginalButtons);
+            if (isBatteryPercent && objc_getClass("_UIBatteryView")) {
+                %init(BatteryPercentage);
+            }
+            if (isCCGrabber && objc_getClass("CSTeachableMomentsContainerView")) {
+                %init(ccGrabber);
+            }
+            if (!isCCStatusbar && objc_getClass("CCUIStatusBar")) {
+                %init(NoCCStatusBar);
+            }
+            if (isNoBreadcrumb && objc_getClass("_UIStatusBarData")) {
+                %init(NoBreadcrumb);
+            }
+            if (!isiPXCombination && objc_getClass("SBLockHardwareButtonActions")) {
+                %init(OriginalButtons);
+            }
 
             if (isPadLock) {
                 if (@available(iOS 14.0, *)) {
-                    %init(PadLockiOS14);
+                    if (objc_getClass("SBUIBiometricResource")) {
+                        %init(PadLockiOS14);
+                    }
                 } else {
-                    %init(PadLockiOS13);
+                    if (objc_getClass("SBUIBiometricResource")) {
+                        %init(PadLockiOS13);
+                    }
                 }
             }
 
             // Round Corner
-            if (screenRound > 0) %init(RoundCorner);
+            if (screenRound > 0 && objc_getClass("_UIRootWindow")) {
+                %init(RoundCorner);
+            }
 
             // More options
             if (isMakeSBClean) {
-                %init(MakeSBClean);
-                if (@available(iOS 14.0, *))
-                    %init(MakeSBClean14);
-                else
-                    %init(MakeSBClean13);
+                if (objc_getClass("CSPageControl") || objc_getClass("CSTeachableMomentsContainerView")) {
+                    %init(MakeSBClean);
+                }
+                if (@available(iOS 14.0, *)) {
+                    if (objc_getClass("_UIPageControlIndicatorContentView")) {
+                        %init(MakeSBClean14);
+                    }
+                } else {
+                    if (objc_getClass("WGWidgetAttributionView")) {
+                        %init(MakeSBClean13);
+                    }
+                }
             }
 
-            if (isMoreIconDock) %init(MoreIconDock);
-            if (isFastOpenApp) %init(FastOpenApp);
+            if (isMoreIconDock && objc_getClass("SBIconListGridLayoutConfiguration")) {
+                %init(MoreIconDock);
+            }
+            if (isFastOpenApp && objc_getClass("SBFFluidBehaviorSettings")) {
+                %init(FastOpenApp);
+            }
 
             if (isNoDockBackgroud) {
-                if(!isiPadDock)
-                    %init(NoNomalDockBG);
-                else
-                    %init(NoFloatingDockBG);
+                if (!isiPadDock) {
+                    if (objc_getClass("SBDockView")) {
+                        %init(NoNomalDockBG);
+                    }
+                } else {
+                    if (objc_getClass("SBFloatingDockPlatterView")) {
+                        %init(NoFloatingDockBG);
+                    }
+                }
             }
 
-            if (isSwipeScreenshot) %init(SwipeToScreenshot);
-            if (isReduceRows) %init(ReduceRows);
-            if (isLandscapeLock) %init(LandscapeLock);
+            if (isSwipeScreenshot && objc_getClass("_UIStatusBar")) {
+                %init(SwipeToScreenshot);
+            }
+            if (isReduceRows && objc_getClass("SBIconListGridLayoutConfiguration")) {
+                %init(ReduceRows);
+            }
+            if (isLandscapeLock && objc_getClass("SBOrientationLockManager")) {
+                %init(LandscapeLock);
+            }
 
             // Home Bar
             if (isHomeBarAutoHide) {
@@ -1205,19 +1293,27 @@ static void updatePrefs() {
             }
 
             if (!isHomeBarLS) {
-                %init(NoHomeBarLS);
-                if (!isHomeBarSB) %init(NoHomeBar);
+                if (objc_getClass("CSTeachableMomentsContainerView")) {
+                    %init(NoHomeBarLS);
+                }
+                if (!isHomeBarSB && objc_getClass("MTLumaDodgePillSettings")) {
+                    %init(NoHomeBar);
+                }
             } else {
-                %init(HomeBar);
+                if (objc_getClass("SBFHomeGrabberSettings")) {
+                    %init(HomeBar);
+                }
             }
 
             if (isHomeBarSB || isHomeBarLS) {
-                if (isHomeBarCustom) %init(HomeBarCustom);
+                if (isHomeBarCustom && objc_getClass("MTLumaDodgePillSettings")) {
+                    %init(HomeBarCustom);
+                }
             }
 
             if (isNoSwipeKeyboard) {
-                [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification object:nil queue:nil usingBlock:^(NSNotification *n) {isNoGesturesKeyboard = true;} ];
-                [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillHideNotification object:nil queue:nil usingBlock:^(NSNotification *n) {isNoGesturesKeyboard = false;} ];
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification object:nil queue:nil usingBlock:^(NSNotification *n) { isNoGesturesKeyboard = true; }];
+                [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillHideNotification object:nil queue:nil usingBlock:^(NSNotification *n) { isNoGesturesKeyboard = false; }];
             }
         }
     }

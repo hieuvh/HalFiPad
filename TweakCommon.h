@@ -26,6 +26,25 @@ static inline NSString *rootPath(NSString *path) {
 #define ROOT_PATH_NS(...) rootPath(__VA_ARGS__)
 #define ROOT_PATH_C(p) [rootPath([NSString stringWithUTF8String:p]) UTF8String]
 
+#import <objc/runtime.h>
+static inline id safeGetIvar(id object, const char *name) {
+    if (!object) return nil;
+    Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
+    if (!ivar) return nil;
+    return object_getIvar(object, ivar);
+}
+
+static inline NSUInteger safeGetIvarInt(id object, const char *name) {
+    if (!object) return 0;
+    Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
+    if (!ivar) return 0;
+    ptrdiff_t offset = ivar_getOffset(ivar);
+    return *((NSUInteger *)((char *)(__bridge void *)object + offset));
+}
+
+#define SAFE_GET_IVAR_OBJ(obj, name) safeGetIvar(obj, name)
+#define SAFE_GET_IVAR_INT(obj, name) safeGetIvarInt(obj, name)
+
 NSInteger statusBarMode, screenMode;
 
 // Handle Preferences:
